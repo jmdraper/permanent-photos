@@ -13,15 +13,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: '24'
 
       - name: Install dependencies
-        run: npm install @permanentorg/sdk
+        run: npm ci   # installs the SDK version pinned in package-lock.json
 
       - name: Run combined gallery script
         id: manifest
@@ -29,6 +29,9 @@ jobs:
           PERMANENT_TOKEN:     ${{ secrets.PERMANENT_TOKEN }}
           PERMANENT_FOLDER_ID: ${{ secrets.PERMANENT_FOLDER_ID }}
         run: |
+          # Actions runs this with `bash -e`, which would abort on node's non-zero
+          # exit before EXIT_CODE is recorded — so turn -e off for this step.
+          set +e
           node generate-combined-gallery.mjs
           EXIT_CODE=$?
           echo "exit_code=$EXIT_CODE" >> $GITHUB_OUTPUT
