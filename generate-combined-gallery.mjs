@@ -20,8 +20,33 @@ const FLICKR_CONFIG = './flickr-galleries-config.json';
 const OUTPUT    = './combined-gallery.json';
 const IMAGE_TYPE = 'type.record.image';
 
-if (!TOKEN)     { console.error('Error: PERMANENT_TOKEN not set'); process.exit(1); }
+// Exit codes: 0 = success, 2 = token expired/rejected, 1 = any other failure.
+// The workflow maps 2 → Homey tag=token_expired, anything else → tag=script_error.
+const EXIT_TOKEN = 2;
+
+if (!TOKEN)     { console.error('Error: PERMANENT_TOKEN not set'); process.exit(EXIT_TOKEN); }
 if (!FOLDER_ID) { console.error('Error: PERMANENT_FOLDER_ID not set'); process.exit(1); }
+
+// ── Token expiry pre-check ────────────────────────────────────────────────────
+// The token is a JWT; read its `exp` claim so an expired token is reported as
+// such rather than as a generic failure. Logs the expiry date (not the token).
+function tokenExpiry(jwt) {
+  try {
+    const payload = JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8'));
+    return typeof payload.exp === 'number' ? new Date(payload.exp * 1000) : null;
+  } catch { return null; }
+}
+const EXPIRES = tokenExpiry(TOKEN);
+if (EXPIRES) {
+  const daysLeft = (EXPIRES - Date.now()) / 86_400_000;
+  console.log(`Permanent token expires ${EXPIRES.toISOString()} (${daysLeft.toFixed(1)} days)`);
+  if (daysLeft <= 0) {
+    console.error('Error: PERMANENT_TOKEN has expired — refresh it (see YMS Photo Gallery System note)');
+    process.exit(EXIT_TOKEN);
+  }
+} else {
+  console.log('Permanent token expiry could not be read (not a JWT?) — continuing');
+}
 
 const CLIENT = {
   bearerToken:  TOKEN,
@@ -191,6 +216,8 @@ function mapPhoto(record) {
 }
 
 run().catch(err => {
-  console.error('Fatal error:', err.message || err);
-  process.exit(1);
+  const status = err?.statusCode;
+  console.error(`Fatal error${status ? ` (HTTP ${status})` : ''}:`, err?.message || err);
+  // The SDK throws HttpResponseError with .statusCode; 401/403 means the token was rejected.
+  process.exit(status === 401 || status === 403 ? EXIT_TOKEN : 1);
 });
