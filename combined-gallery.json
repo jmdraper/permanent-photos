@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-14T17:02:26.845Z",
+  "generatedAt": "2026-12-14T17:44:30.097Z",
   "totalYears": 16,
-  "totalAlbums": 51,
+  "totalAlbums": 52,
   "years": [
     {
       "year": "2026",
@@ -20,6 +20,13 @@
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/55323156264_da05cb36fb_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157725044893879/"
+        },
+        {
+          "type": "flickr",
+          "name": "YMS 2027 Handel Messiah",
+          "photographer": "Allan Harris",
+          "coverUrl": "https://live.staticflickr.com/65535/55708041626_dfc9dc5a09_b.jpg",
+          "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157731465323341/"
         }
       ]
     },
