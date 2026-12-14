@@ -33,13 +33,13 @@ A GitHub Actions workflow runs nightly, fetches data from both sources, and writ
 |---|---|
 | `generate-combined-gallery.mjs` | **Main nightly script.** Fetches Permanent.org photos and Flickr gallery metadata, merges by year, writes `combined-gallery.json` |
 | `permanent-config.json` | Photographer credit config for Permanent albums. `defaultPhotographer` applies to all albums; `albums` object contains per-album overrides keyed by exact folder name |
-| `flickr-galleries-config.json` | List of Flickr galleries. Each entry: `{ title, year, flickrUrl, coverPhotoUrl }` |
+| `flickr-galleries-config.json` | List of Flickr galleries. Each entry: `{ title, year, flickrUrl, coverPhotoUrl, photoUrls? }`. `photoUrls` (optional) is the list of photo page URLs in the gallery, captured with the Gallery Manager bookmarklet; with it the gallery opens in the widget's lightbox |
 
 ### Widget & Admin UI
 | File | Purpose |
 |---|---|
-| `combined-widget.html` | The Squarespace Code block — paste this into a single HTML code block on the page |
-| `add-gallery.html` | Browser-based Gallery Manager form, hosted on GitHub Pages. Manages `flickr-galleries-config.json` and `permanent-config.json` via the GitHub API |
+| `combined-widget.html` | The Squarespace Code block — paste this into the HTML code block on the History page (photo archive section). Squarespace holds the live copy; keep this file in sync with it |
+| `add-gallery.html` | Browser-based Gallery Manager form, hosted on GitHub Pages. Manages `flickr-galleries-config.json` (incl. each gallery's `photoUrls`) and `permanent-config.json` via the GitHub API. Also hosts the "YMS: copy Flickr photo links" bookmarklet |
 
 ### Workflow
 | File | Purpose |
@@ -112,6 +112,9 @@ Two separate APIs — auth works differently for each:
 - Flickr blocks server-side requests (403) but oEmbed works from both browser and Node.js
 - Gallery pages and individual photo page URLs both work as oEmbed input (the `in/gallery-…` suffix is ignored)
 - Username `alh1` maps to `Allan Harris` — see `AUTHOR_NAMES` in `generate-combined-gallery.mjs`
+- Listing a gallery's photos needs an API key, and Flickr now issues keys only to Pro accounts, so gallery contents are captured client-side instead: the bookmarklet in the Gallery Manager scrolls a gallery page, collects the photo links and offers them for copying; they're saved as `photoUrls`
+- The nightly script resolves each `photoUrls` entry via oEmbed (`_b` 1024px image as `fullUrl`, `_w` 400px as `thumbUrl`) and caches results from the previous `combined-gallery.json`, so only newly added photos are fetched. Failed lookups are skipped and retried next run
+- Photo objects for Flickr galleries carry `flickrUrl`, `credit`, `license`, `licenseUrl` in addition to the Permanent photo fields
 
 ---
 
@@ -151,8 +154,9 @@ Tags: `token_expired` (exit code 2 from script) or `script_error` (any other fai
 
 - **Year view** (initial): one tile per year, showing folder icon badge. Cover = first Flickr gallery cover for that year (if any), else first Permanent photo thumb.
 - **Album view**: mix of Permanent album tiles (folder icon) and Flickr gallery tiles (Flickr icon). Shows "Photos by [photographer]" credit. On desktop: grid. On mobile: horizontal list (thumbnail left, text right).
-- **Photo view** (Permanent albums only): photo grid, no text overlay. Click opens lightbox with title + date.
-- Flickr gallery tiles open Flickr in a new tab (no in-widget lightbox for Flickr).
+- **Photo view**: photo grid, no text overlay. Click opens lightbox with title + date. Used for Permanent albums and for Flickr galleries that have photos.
+- Flickr galleries with photos: a credit row above the grid ("Photos by … · View this gallery on Flickr"), and in the lightbox a credit line per photo: photographer · licence (linked) · View on Flickr. Allan's photos are CC BY-ND 4.0, which requires this attribution.
+- Flickr gallery tiles with no `photos` (no `photoUrls` captured) still open Flickr in a new tab.
 - Albums sorted reverse-alphabetically within each year (so newest concert appears first if named consistently).
 - Years sorted descending (2026 first).
 - Empty years are omitted.

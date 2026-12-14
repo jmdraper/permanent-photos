@@ -86,7 +86,7 @@
     margin-bottom:  0.35rem;
   }
 
-  input {
+  input, textarea, select {
     width:         100%;
     background:    rgba(255,255,255,0.04);
     border:        1px solid var(--border);
@@ -98,8 +98,24 @@
     outline:       none;
     transition:    border-color 0.15s;
   }
-  input:focus          { border-color: var(--accent); }
-  input::placeholder   { color: rgba(255,255,255,0.18); }
+  input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+  input::placeholder, textarea::placeholder { color: rgba(255,255,255,0.18); }
+  textarea { min-height: 7rem; resize: vertical; line-height: 1.5; }
+  select   { appearance: auto; }
+  .hint a  { color: var(--accent); }
+  .bookmarklet {
+    display:         inline-block;
+    margin-top:      0.4rem;
+    padding:         0.45rem 0.9rem;
+    border:          1px dashed var(--accent);
+    border-radius:   var(--radius);
+    color:           var(--accent);
+    font-size:       0.72rem;
+    font-weight:     700;
+    letter-spacing:  0.06em;
+    text-decoration: none;
+    cursor:          grab;
+  }
 
   .hint {
     font-size:  0.63rem;
@@ -270,7 +286,33 @@
     <input type="url" id="cover-url" placeholder="https://www.flickr.com/photos/allan_harris/…/">
     <div class="hint">Right-click any photo in the gallery → Copy Link, or paste the photo's page URL.</div>
   </div>
+  <div class="field">
+    <label for="photo-links">Photo links (optional)</label>
+    <textarea id="photo-links" placeholder="Paste the list copied with the bookmarklet below"></textarea>
+    <div class="hint">With these, the gallery opens in the website's own viewer. Without them, its tile links to Flickr.</div>
+  </div>
   <button class="btn btn-primary" id="add-btn" onclick="addGallery()">Add Gallery</button>
+</div>
+
+<!-- Update an existing gallery's photo list -->
+<div class="card">
+  <div class="card-title">Gallery Photos (website viewer)</div>
+  <div class="field">
+    <label>1. Get the photo list</label>
+    <div class="hint">Drag this to your bookmarks bar once. Then open a gallery on Flickr and click it: it scrolls through the gallery, collects every photo link and lets you copy the list.</div>
+    <a class="bookmarklet" id="bookmarklet" href="#" onclick="alert('Drag this button to your bookmarks bar, then click it on a Flickr gallery page.'); return false;">YMS: copy Flickr photo links</a>
+  </div>
+  <div class="field">
+    <label for="photos-gallery">2. Choose the gallery</label>
+    <select id="photos-gallery" onchange="showPhotoCount()"><option value="">Loading…</option></select>
+    <div class="hint" id="photos-count"></div>
+  </div>
+  <div class="field">
+    <label for="photos-links">3. Paste the list</label>
+    <textarea id="photos-links" placeholder="https://www.flickr.com/photos/allan_harris/…/"></textarea>
+    <div class="hint">Replaces the gallery's current photo list. Re-do this whenever photos are added to the gallery on Flickr.</div>
+  </div>
+  <button class="btn btn-primary" id="photos-btn" onclick="savePhotoList()">Save Photo List</button>
 </div>
 
 <!-- Permanent photographer config -->
@@ -296,6 +338,8 @@
   </div>
   <ul class="gallery-list" id="override-list" style="margin-top:1rem"></ul>
 </div>
+
+<div class="card">
   <div class="card-title">Current Flickr Galleries</div>
   <ul class="gallery-list" id="gallery-list">
     <li class="empty-note">Loading…</li>
@@ -376,6 +420,7 @@ async function loadGalleries() {
   if (!getToken()) {
     document.getElementById('gallery-list').innerHTML =
       '<li class="empty-note">Enter your GitHub token above to get started.</li>';
+    document.getElementById('photos-gallery').innerHTML = '<option value="">Save your GitHub token first</option>';
     return;
   }
 
@@ -391,6 +436,8 @@ async function loadGalleries() {
 }
 
 function renderList(galleries) {
+  galleriesCache = galleries;
+  renderGallerySelect(galleries);
   const list = document.getElementById('gallery-list');
   if (!galleries.length) {
     list.innerHTML = '<li class="empty-note">No galleries yet — add one above.</li>';
@@ -407,7 +454,8 @@ function renderList(galleries) {
       '<div class="gallery-thumb-placeholder">🖼</div>' +
       '<div class="gallery-info">' +
         '<div class="gallery-name">' + esc(g.title) + '</div>' +
-        '<div class="gallery-url">' + esc(g.flickrUrl) + '</div>' +
+        '<div class="gallery-url">' + esc(g.year || '') + ' · ' +
+          (g.photoUrls && g.photoUrls.length ? g.photoUrls.length + ' photos in website viewer' : 'links to Flickr') + '</div>' +
       '</div>' +
       '<button class="gallery-remove" onclick="removeGallery(' + i + ')" title="Remove">✕</button>';
     list.appendChild(li);
@@ -420,6 +468,7 @@ async function addGallery() {
   const year       = document.getElementById('year').value.trim();
   const flickrUrl  = document.getElementById('flickr-url').value.trim();
   const coverUrl   = document.getElementById('cover-url').value.trim();
+  const photoUrls  = parsePhotoUrls(document.getElementById('photo-links').value);
 
   if (!title)     { showStatus('Please enter a gallery title.', 'err'); return; }
   if (!year)      { showStatus('Please enter a year.', 'err'); return; }
@@ -443,14 +492,17 @@ async function addGallery() {
       return;
     }
 
-    content.push({ title, year, flickrUrl, coverPhotoUrl: coverUrl });
+    const entry = { title, year, flickrUrl, coverPhotoUrl: coverUrl };
+    if (photoUrls.length) entry.photoUrls = photoUrls;
+    content.push(entry);
     await saveConfig(content, sha);
 
-    showStatus(`✓ "${title}" added. The nightly workflow will update the widget, or trigger a manual run now.`, 'ok');
+    showStatus(`✓ "${title}" added${photoUrls.length ? ` with ${photoUrls.length} photos` : ''}. The nightly workflow will update the widget, or trigger a manual run now.`, 'ok');
     document.getElementById('title').value     = '';
     document.getElementById('year').value      = '';
     document.getElementById('flickr-url').value = '';
     document.getElementById('cover-url').value  = '';
+    document.getElementById('photo-links').value = '';
     renderList(content);
   } catch (err) {
     showStatus('Error: ' + err.message, 'err');
@@ -476,6 +528,123 @@ async function removeGallery(index) {
   }
 }
 
+// ── Gallery photo lists ───────────────────────────────────────────────────────
+let galleriesCache = [];
+
+// Pull Flickr photo page URLs out of any pasted text, in order, without duplicates
+function parsePhotoUrls(text) {
+  const seen = new Set(), out = [];
+  const re = /flickr\.com\/photos\/([^\/\s"'<>]+)\/(\d{5,})/g;
+  let m;
+  while ((m = re.exec(text || ''))) {
+    const u = `https://www.flickr.com/photos/${m[1]}/${m[2]}/`;
+    if (!seen.has(u)) { seen.add(u); out.push(u); }
+  }
+  return out;
+}
+
+function renderGallerySelect(galleries) {
+  const sel = document.getElementById('photos-gallery');
+  const prev = sel.value;
+  sel.innerHTML = '<option value="">Choose a gallery…</option>' + galleries.map(g =>
+    `<option value="${esc(g.flickrUrl)}">${esc(g.title)}${g.year ? ' (' + esc(g.year) + ')' : ''}</option>`).join('');
+  if (prev) sel.value = prev;
+  showPhotoCount();
+}
+
+function showPhotoCount() {
+  const url = document.getElementById('photos-gallery').value;
+  const g = galleriesCache.find(x => x.flickrUrl === url);
+  document.getElementById('photos-count').textContent = !g ? '' :
+    (g.photoUrls && g.photoUrls.length ? `Currently ${g.photoUrls.length} photos in the website viewer.` : 'No photo list yet: the tile links to Flickr.');
+}
+
+async function savePhotoList() {
+  const url       = document.getElementById('photos-gallery').value;
+  const photoUrls = parsePhotoUrls(document.getElementById('photos-links').value);
+  if (!getToken()) { showStatus('Please save your GitHub token first.', 'err'); return; }
+  if (!url)        { showStatus('Please choose a gallery.', 'err'); return; }
+  if (!photoUrls.length) { showStatus('No Flickr photo links found in the pasted text.', 'err'); return; }
+
+  const btn = document.getElementById('photos-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Saving…';
+  try {
+    const { content, sha } = await fetchConfig();
+    const g = content.find(x => x.flickrUrl === url);
+    if (!g) throw new Error('That gallery is no longer in the config — refresh the list.');
+    g.photoUrls = photoUrls;
+    await saveConfig(content, sha);
+    showStatus(`✓ Saved ${photoUrls.length} photos for "${g.title}". They appear on the website after the next workflow run.`, 'ok');
+    document.getElementById('photos-links').value = '';
+    renderList(content);
+  } catch (err) {
+    showStatus('Error: ' + err.message, 'err');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Save Photo List';
+}
+
+// Bookmarklet: run on a Flickr gallery page. Self-contained — it is turned
+// into a javascript: link below, so it must not reference anything outside.
+function ymsCollectFlickrPhotos() {
+  if (!/flickr\.com$/.test(location.hostname) || !/\/galleries\//.test(location.pathname)) {
+    alert('Open a Flickr gallery page first, then click this bookmark.');
+    return;
+  }
+  var box = document.createElement('div');
+  box.style.cssText = 'position:fixed;top:20px;right:20px;z-index:2147483647;width:420px;max-width:90vw;background:#181818;color:#e8e2d9;font:14px/1.4 sans-serif;padding:16px;border-radius:8px;box-shadow:0 10px 40px rgba(0,0,0,.6)';
+  box.textContent = 'Collecting photo links…';
+  document.body.appendChild(box);
+  var startY = window.scrollY;
+  function grab() {
+    var seen = {}, out = [];
+    document.querySelectorAll('a[href*="/in/gallery-"]').forEach(function (a) {
+      var m = a.getAttribute('href').match(/^\/photos\/([^\/]+)\/(\d+)\//);
+      if (m) {
+        var u = 'https://www.flickr.com/photos/' + m[1] + '/' + m[2] + '/';
+        if (!seen[u]) { seen[u] = 1; out.push(u); }
+      }
+    });
+    return out;
+  }
+  var prev = -1, stable = 0, rounds = 0;
+  (function step() {
+    window.scrollTo(0, document.body.scrollHeight);
+    setTimeout(function () {
+      var n = grab().length;
+      box.textContent = 'Collecting photo links… ' + n + ' found';
+      stable = n === prev ? stable + 1 : 0;
+      prev = n;
+      if (stable < 3 && ++rounds < 80) return step();
+      window.scrollTo(0, startY);
+      var list = grab();
+      box.innerHTML = '';
+      var p = document.createElement('div');
+      p.textContent = list.length + ' photo links collected. Copy them, then paste into the YMS Gallery Manager.';
+      var ta = document.createElement('textarea');
+      ta.value = list.join('\n');
+      ta.style.cssText = 'width:100%;height:140px;margin:10px 0;font:11px monospace;background:#0e0e0e;color:#e8e2d9;border:1px solid #333;border-radius:4px';
+      var copy = document.createElement('button');
+      copy.textContent = 'Copy list';
+      copy.style.cssText = 'padding:8px 14px;margin-right:8px;background:#c8a96e;color:#0e0e0e;border:0;border-radius:4px;font-weight:bold;cursor:pointer';
+      copy.onclick = function () {
+        function done() { copy.textContent = 'Copied ✓'; }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(ta.value).then(done, function () { ta.select(); document.execCommand('copy'); done(); });
+        } else { ta.select(); document.execCommand('copy'); done(); }
+      };
+      var close = document.createElement('button');
+      close.textContent = 'Close';
+      close.style.cssText = 'padding:8px 14px;background:none;color:#e8e2d9;border:1px solid #555;border-radius:4px;cursor:pointer';
+      close.onclick = function () { box.remove(); };
+      box.append(p, ta, copy, close);
+    }, 800);
+  })();
+}
+document.getElementById('bookmarklet').href =
+  'javascript:(' + encodeURIComponent(ymsCollectFlickrPhotos.toString()) + ')()';
+
 // ── Utilities ─────────────────────────────────────────────────────────────────
 function showStatus(msg, type) {
   const el = document.getElementById('status');
@@ -484,7 +653,7 @@ function showStatus(msg, type) {
 }
 
 function esc(s) {
-  return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  return (s || '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
 
 // ── Permanent config ──────────────────────────────────────────────────────────

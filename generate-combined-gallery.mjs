@@ -5,7 +5,9 @@
  * merges them by year, and outputs combined-gallery.json.
  *
  * Permanent albums must be organised in year-named root folders (2026, 2025, etc.)
- * Flickr galleries must have a "year" field in flickr-galleries-config.json
+ * Flickr galleries must have a "year" field in flickr-galleries-config.json.
+ * A Flickr gallery with "photoUrls" gets its photos resolved via oEmbed so the
+ * widget can show them in its own lightbox; without it the tile links to Flickr.
  *
  * USAGE:
  *   PERMANENT_TOKEN="eyJ..." PERMANENT_FOLDER_ID=232580 node generate-combined-gallery.mjs
@@ -79,6 +81,77 @@ async function fetchOEmbed(photoUrl) {
   return res.json();
 }
 
+// ── Flickr gallery photos ─────────────────────────────────────────────────────
+// Flickr won't list a gallery's photos without a (Pro-only) API key, so each
+// config entry may carry `photoUrls`: the photo page URLs captured from the
+// gallery page (bookmarklet / Gallery Manager). Each is resolved via oEmbed.
+// Resolved photos are cached from the previous combined-gallery.json, keyed by
+// photo page URL, so the nightly run only calls oEmbed for newly added photos.
+
+const OEMBED_CONCURRENCY = 4;
+
+// "https://www.flickr.com/photos/allan_harris/55708041626/in/gallery-…" →
+// "https://www.flickr.com/photos/allan_harris/55708041626/"
+function canonicalPhotoUrl(u) {
+  const m = String(u || '').match(/flickr\.com\/photos\/([^/]+)\/(\d+)/);
+  return m ? `https://www.flickr.com/photos/${m[1]}/${m[2]}/` : null;
+}
+
+function loadPhotoCache() {
+  const cache = new Map();
+  if (!existsSync(OUTPUT)) return cache;
+  try {
+    const prev = JSON.parse(readFileSync(OUTPUT, 'utf8'));
+    for (const y of prev.years || [])
+      for (const a of y.albums || [])
+        if (a.type === 'flickr')
+          for (const p of a.photos || [])
+            if (p.flickrUrl && p.fullUrl) cache.set(p.flickrUrl, p);
+  } catch (err) {
+    console.warn(`Could not read previous ${OUTPUT} for photo cache: ${err.message}`);
+  }
+  return cache;
+}
+
+function photoFromOEmbed(pageUrl, o) {
+  const full = o.url || null;
+  // oEmbed gives the 1024px "_b" image; "_w" (400px) of the same photo suits grid tiles.
+  const thumb = full && /_b\.jpg$/.test(full) ? full.replace(/_b\.jpg$/, '_w.jpg') : (o.thumbnail_url || full);
+  return {
+    id:         pageUrl.match(/\/(\d+)\/$/)[1],
+    title:      o.title || '',
+    date:       null,
+    thumbUrl:   thumb,
+    fullUrl:    full,
+    flickrUrl:  pageUrl,
+    credit:     displayName(o.author_name),
+    license:    o.license || null,
+    licenseUrl: o.license_url || null,
+  };
+}
+
+async function resolveGalleryPhotos(photoUrls, cache) {
+  const pages = [...new Set((photoUrls || []).map(canonicalPhotoUrl).filter(Boolean))];
+  const out = new Array(pages.length).fill(null);
+  let fetched = 0, failed = 0, next = 0;
+  async function worker() {
+    while (next < pages.length) {
+      const i = next++;
+      const page = pages[i];
+      if (cache.has(page)) { out[i] = cache.get(page); continue; }
+      try {
+        out[i] = photoFromOEmbed(page, await fetchOEmbed(page));
+        fetched++;
+      } catch (err) {
+        failed++;
+        console.error(`      ✗ ${page}: ${err.message}`);
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: OEMBED_CONCURRENCY }, worker));
+  return { photos: out.filter(Boolean), fetched, failed, cached: pages.length - fetched - failed };
+}
+
 // ── Main ──────────────────────────────────────────────────────────────────────
 
 async function run() {
@@ -87,7 +160,8 @@ async function run() {
   const flickrByYear = {}; // year → [gallery]
   if (existsSync(FLICKR_CONFIG)) {
     const config = JSON.parse(readFileSync(FLICKR_CONFIG, 'utf8'));
-    console.log(`Loading ${config.length} Flickr galleries…`);
+    const photoCache = loadPhotoCache();
+    console.log(`Loading ${config.length} Flickr galleries (${photoCache.size} photos cached)…`);
     for (const entry of config) {
       const year = String(entry.year || 'Unknown');
       if (!flickrByYear[year]) flickrByYear[year] = [];
@@ -100,12 +174,23 @@ async function run() {
       } catch (err) {
         console.error(`  ✗ "${entry.title}": ${err.message}`);
       }
+
+      // Photos for the in-site lightbox (optional — without them the widget
+      // links out to Flickr as before)
+      let photos = [];
+      if (entry.photoUrls?.length) {
+        const r = await resolveGalleryPhotos(entry.photoUrls, photoCache);
+        photos = r.photos;
+        console.log(`      ${photos.length} photos (${r.cached} cached, ${r.fetched} fetched${r.failed ? `, ${r.failed} failed` : ''})`);
+      }
+
       flickrByYear[year].push({
         type:         'flickr',
         name:         entry.title,
-        photographer: photographer || 'Allan Harris',
-        coverUrl,
+        photographer: photographer || photos[0]?.credit || 'Allan Harris',
+        coverUrl:     coverUrl || photos[0]?.thumbUrl || null,
         flickrUrl:    entry.flickrUrl,
+        photos,
       });
     }
   } else {
