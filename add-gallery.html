@@ -294,6 +294,29 @@
   <button class="btn btn-primary" id="add-btn" onclick="addGallery()">Add Gallery</button>
 </div>
 
+<!-- Edit an existing gallery's details -->
+<div class="card" id="edit-card">
+  <div class="card-title">Edit Gallery Details</div>
+  <div class="field">
+    <label for="edit-gallery">Gallery</label>
+    <select id="edit-gallery" onchange="fillEditForm()"><option value="">Loading…</option></select>
+    <div class="hint">Or click ✎ next to a gallery in the list at the bottom. Its photo list is kept.</div>
+  </div>
+  <div class="field">
+    <label for="edit-title">Gallery Title</label>
+    <input type="text" id="edit-title">
+  </div>
+  <div class="field">
+    <label for="edit-year">Year</label>
+    <input type="text" id="edit-year" maxlength="4">
+  </div>
+  <div class="field">
+    <label for="edit-cover">Cover Photo URL</label>
+    <input type="url" id="edit-cover">
+  </div>
+  <button class="btn btn-primary" id="edit-btn" onclick="saveEdit()">Save Changes</button>
+</div>
+
 <!-- Update an existing gallery's photo list -->
 <div class="card">
   <div class="card-title">Gallery Photos (website viewer)</div>
@@ -421,6 +444,7 @@ async function loadGalleries() {
     document.getElementById('gallery-list').innerHTML =
       '<li class="empty-note">Enter your GitHub token above to get started.</li>';
     document.getElementById('photos-gallery').innerHTML = '<option value="">Save your GitHub token first</option>';
+    document.getElementById('edit-gallery').innerHTML   = '<option value="">Save your GitHub token first</option>';
     return;
   }
 
@@ -457,7 +481,8 @@ function renderList(galleries) {
         '<div class="gallery-url">' + esc(g.year || '') + ' · ' +
           (g.photoUrls && g.photoUrls.length ? g.photoUrls.length + ' photos in website viewer' : 'links to Flickr') + '</div>' +
       '</div>' +
-      '<button class="gallery-remove" onclick="removeGallery(' + i + ')" title="Remove">✕</button>';
+      '<button class="gallery-remove" onclick="startEdit(' + i + ')" title="Edit" aria-label="Edit ' + esc(g.title) + '">✎</button>' +
+      '<button class="gallery-remove" onclick="removeGallery(' + i + ')" title="Remove" aria-label="Remove ' + esc(g.title) + '">✕</button>';
     list.appendChild(li);
   });
 }
@@ -544,12 +569,69 @@ function parsePhotoUrls(text) {
 }
 
 function renderGallerySelect(galleries) {
-  const sel = document.getElementById('photos-gallery');
-  const prev = sel.value;
-  sel.innerHTML = '<option value="">Choose a gallery…</option>' + galleries.map(g =>
+  const options = '<option value="">Choose a gallery…</option>' + galleries.map(g =>
     `<option value="${esc(g.flickrUrl)}">${esc(g.title)}${g.year ? ' (' + esc(g.year) + ')' : ''}</option>`).join('');
-  if (prev) sel.value = prev;
+  for (const id of ['photos-gallery', 'edit-gallery']) {
+    const sel = document.getElementById(id);
+    const prev = sel.value;
+    sel.innerHTML = options;
+    if (prev) sel.value = prev;
+  }
   showPhotoCount();
+}
+
+// ── Edit gallery details ──────────────────────────────────────────────────────
+function startEdit(index) {
+  const g = galleriesCache[index];
+  if (!g) return;
+  document.getElementById('edit-gallery').value = g.flickrUrl;
+  fillEditForm();
+  document.getElementById('edit-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  document.getElementById('edit-title').focus();
+}
+
+function fillEditForm() {
+  const g = galleriesCache.find(x => x.flickrUrl === document.getElementById('edit-gallery').value);
+  document.getElementById('edit-title').value = g ? g.title || '' : '';
+  document.getElementById('edit-year').value  = g ? g.year || '' : '';
+  document.getElementById('edit-cover').value = g ? g.coverPhotoUrl || '' : '';
+}
+
+async function saveEdit() {
+  const url   = document.getElementById('edit-gallery').value;
+  const title = document.getElementById('edit-title').value.trim();
+  const year  = document.getElementById('edit-year').value.trim();
+  const cover = document.getElementById('edit-cover').value.trim();
+  if (!getToken()) { showStatus('Please save your GitHub token first.', 'err'); return; }
+  if (!url)   { showStatus('Please choose a gallery to edit.', 'err'); return; }
+  if (!title) { showStatus('Please enter a gallery title.', 'err'); return; }
+  if (!year)  { showStatus('Please enter a year.', 'err'); return; }
+  if (!cover) { showStatus('Please enter a cover photo URL.', 'err'); return; }
+
+  const btn = document.getElementById('edit-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Saving…';
+  try {
+    const { content, sha } = await fetchConfig();
+    const g = content.find(x => x.flickrUrl === url);
+    if (!g) throw new Error('That gallery is no longer in the config — refresh the list.');
+    const changed = [];
+    if (g.title !== title)         { changed.push('title');  g.title = title; }
+    if (g.year !== year)           { changed.push('year');   g.year = year; }
+    if (g.coverPhotoUrl !== cover) { changed.push('cover');  g.coverPhotoUrl = cover; }
+    if (!changed.length) {
+      showStatus('Nothing to save — no changes.', 'info');
+    } else {
+      await saveConfig(content, sha);
+      showStatus(`✓ Updated ${changed.join(', ')} for "${title}". The website updates after the next workflow run.`, 'ok');
+      renderList(content);
+      fillEditForm();
+    }
+  } catch (err) {
+    showStatus('Error: ' + err.message, 'err');
+  }
+  btn.disabled = false;
+  btn.textContent = 'Save Changes';
 }
 
 function showPhotoCount() {

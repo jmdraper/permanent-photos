@@ -39,7 +39,7 @@ A GitHub Actions workflow runs nightly, fetches data from both sources, and writ
 | File | Purpose |
 |---|---|
 | `combined-widget.html` | The Squarespace Code block — paste this into the HTML code block on the History page (photo archive section). Squarespace holds the live copy; keep this file in sync with it |
-| `add-gallery.html` | Browser-based Gallery Manager form, hosted on GitHub Pages. Manages `flickr-galleries-config.json` (incl. each gallery's `photoUrls`) and `permanent-config.json` via the GitHub API. Also hosts the "YMS: copy Flickr photo links" bookmarklet |
+| `add-gallery.html` | Browser-based Gallery Manager form, hosted on GitHub Pages. Manages `flickr-galleries-config.json` (add, edit title/year/cover, remove, and each gallery's `photoUrls`) and `permanent-config.json` via the GitHub API. Also hosts the "YMS: copy Flickr photo links" bookmarklet |
 
 ### Workflow
 | File | Purpose |
