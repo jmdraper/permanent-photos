@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-15T08:30:18.227Z",
+  "generatedAt": "2026-12-15T21:24:08.523Z",
   "totalYears": 16,
   "totalAlbums": 52,
   "years": [
@@ -9,7 +9,7 @@
       "albums": [
         {
           "type": "flickr",
-          "name": "YMS 2026 St Matthew Passion",
+          "name": "St Matthew Passion",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/55151990497_a973f0fcc6_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157724827236927/",
@@ -1171,7 +1171,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS 2026 Handel Messiah",
+          "name": "Handel Messiah",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/55708041626_dfc9dc5a09_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157731465323341/",
@@ -1879,7 +1879,7 @@
       "albums": [
         {
           "type": "flickr",
-          "name": "YMS 2025 Vivaldi Gloria",
+          "name": "Vivaldi Gloria",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/54911621363_805b43de76_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157724869391935/",
@@ -2317,7 +2317,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS 2025 Verdi Requiem",
+          "name": "Verdi Requiem",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/54617348961_b78e7c461e_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157724818375624/",
@@ -2865,7 +2865,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS 2025 Bach Mass in B Minor",
+          "name": "Bach Mass in B Minor",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/54397601812_50cbecd0b5_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157724827272332/",
@@ -4159,7 +4159,7 @@
         },
         {
           "type": "flickr",
-          "name": "2024 November 9th YMS Durufle/Goodall Requiems",
+          "name": "Durufle/Goodall Requiems",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/54132608520_38e5a4a1a1_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157723278687663/",
@@ -4322,7 +4322,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS 2024 June Haydn Creation York Minster",
+          "name": "Haydn Creation",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/53821115526_dc2e2ea27c_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157723340269394/",
@@ -4826,7 +4826,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS 2024 March Brahms Requiem York Barbican",
+          "name": "Brahms Requiem York Barbican",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/53615504615_533a85c9b5_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157723349511192/",
@@ -5646,7 +5646,7 @@
         },
         {
           "type": "flickr",
-          "name": "Christmas Carol Concert 2023",
+          "name": "Christmas Carol Concert",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/53389438127_31072663fb_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157723278627233/",
@@ -5774,7 +5774,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS Vaughan Williams June 2023",
+          "name": "Vaughan Williams",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/52971678390_4c01c98968_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157721892524065/",
@@ -6586,7 +6586,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS March 2023 Requiem Aeternam",
+          "name": "Requiem Aeternam",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/52746530407_9c6f874f4c_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157721566712767/",
@@ -7546,7 +7546,7 @@
         },
         {
           "type": "flickr",
-          "name": "YMS December 2022 Fountains Abbey and A Christmas Celebration",
+          "name": "Fountains Abbey and A Christmas Celebration",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/52544347469_6a24d660dd_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157721322232479/",
@@ -7803,7 +7803,7 @@
       "albums": [
         {
           "type": "flickr",
-          "name": "YMS at Fountains Abbey Dec 2021",
+          "name": "Fountains Abbey",
           "photographer": "Allan Harris",
           "coverUrl": "https://live.staticflickr.com/65535/51726347586_14e27df164_b.jpg",
           "flickrUrl": "https://www.flickr.com/photos/191721460@N06/galleries/72157720245970777/",
