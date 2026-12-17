@@ -8,6 +8,8 @@
  * Flickr galleries must have a "year" field in flickr-galleries-config.json.
  * A Flickr gallery with "photoUrls" gets its photos resolved via oEmbed so the
  * widget can show them in its own lightbox; without it the tile links to Flickr.
+ * A gallery may mix photographers: its photos are sorted by date taken (oldest
+ * first), each photo keeps its own credit, and the tile credits everyone.
  *
  * USAGE:
  *   PERMANENT_TOKEN="eyJ..." PERMANENT_FOLDER_ID=232580 node generate-combined-gallery.mjs
@@ -58,6 +60,8 @@ const CLIENT = {
 
 // ── Flickr oEmbed ─────────────────────────────────────────────────────────────
 
+// Flickr account name (oEmbed author_name) → credit shown on the site. Names not
+// listed are shown as Flickr gives them. Applied to cached photos too.
 const AUTHOR_NAMES = { 'alh1': 'Allan Harris' };
 function displayName(n) { return AUTHOR_NAMES[n] || n; }
 
@@ -124,32 +128,114 @@ function photoFromOEmbed(pageUrl, o) {
     thumbUrl:   thumb,
     fullUrl:    full,
     flickrUrl:  pageUrl,
+    author:     o.author_name || null,   // raw Flickr name, so credit can be re-mapped later
     credit:     displayName(o.author_name),
     license:    o.license || null,
     licenseUrl: o.license_url || null,
   };
 }
 
+// ── Flickr date taken ─────────────────────────────────────────────────────────
+// oEmbed has no date, and the API needs a Pro key, so the date taken is read
+// from the photo's own page: its embedded data holds
+//   "_flickrModelRegistry":"photo-stats-models","dateTaken":"2025-11-08 22:09:26",…,"id":"54914924790"
+// (camera time, no time zone). If that's missing, the visible "Taken on
+// November 8, 2025" label gives the day only. Looked up once per photo and
+// cached; a photo with no date found is retried after DATE_RETRY_DAYS.
+
+const DATE_RETRY_DAYS    = 30;
+const MAX_DATE_LOOKUPS   = 600;   // per run, to stay polite to Flickr
+let dateLookups = 0;
+const MONTHS = ['january','february','march','april','may','june','july',
+                'august','september','october','november','december'];
+
+function parseDateTaken(html, id) {
+  const exact =
+    html.match(new RegExp(`"photo-stats-models","dateTaken":"(\\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d:\\d\\d)"[^}]*?"id":"${id}"`)) ||
+    html.match(/"dateTaken":"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)"/);
+  if (exact) return exact[1].replace(' ', 'T');
+  const label = html.match(/Taken on\s+([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})/);
+  if (label) {
+    const m = MONTHS.indexOf(label[1].toLowerCase());
+    if (m >= 0) return `${label[3]}-${String(m + 1).padStart(2, '0')}-${label[2].padStart(2, '0')}`;
+  }
+  return null;
+}
+
+async function fetchDateTaken(photo) {
+  const res = await fetch(photo.flickrUrl, { headers: { 'Accept-Language': 'en-GB,en;q=0.9' } });
+  if (!res.ok) throw new Error(`page ${res.status}`);
+  return parseDateTaken(await res.text(), photo.id);
+}
+
+function needsDate(p) {
+  if (p.date) return false;
+  if (!p.dateCheckedAt) return true;
+  return Date.now() - Date.parse(p.dateCheckedAt) > DATE_RETRY_DAYS * 86_400_000;
+}
+
 async function resolveGalleryPhotos(photoUrls, cache) {
   const pages = [...new Set((photoUrls || []).map(canonicalPhotoUrl).filter(Boolean))];
   const out = new Array(pages.length).fill(null);
-  let fetched = 0, failed = 0, next = 0;
+  let fetched = 0, failed = 0, dated = 0, undated = 0, next = 0;
   async function worker() {
     while (next < pages.length) {
       const i = next++;
       const page = pages[i];
-      if (cache.has(page)) { out[i] = cache.get(page); continue; }
-      try {
-        out[i] = photoFromOEmbed(page, await fetchOEmbed(page));
-        fetched++;
-      } catch (err) {
-        failed++;
-        console.error(`      ✗ ${page}: ${err.message}`);
+      let photo = null;
+      if (cache.has(page)) {
+        photo = { ...cache.get(page) };
+        if (photo.author) photo.credit = displayName(photo.author);
+      } else {
+        try {
+          photo = photoFromOEmbed(page, await fetchOEmbed(page));
+          fetched++;
+        } catch (err) {
+          failed++;
+          console.error(`      ✗ ${page}: ${err.message}`);
+          continue;
+        }
       }
+      if (needsDate(photo) && dateLookups < MAX_DATE_LOOKUPS) {
+        dateLookups++;
+        try {
+          photo.date = await fetchDateTaken(photo);
+        } catch (err) {
+          console.error(`      ✗ date for ${page}: ${err.message}`);
+        }
+        photo.dateCheckedAt = new Date().toISOString();
+        if (photo.date) dated++; else undated++;
+      }
+      out[i] = photo;
     }
   }
   await Promise.all(Array.from({ length: OEMBED_CONCURRENCY }, worker));
-  return { photos: out.filter(Boolean), fetched, failed, cached: pages.length - fetched - failed };
+  const photos = sortByDateTaken(out.filter(Boolean));
+  return { photos, fetched, failed, dated, undated, cached: pages.length - fetched - failed };
+}
+
+// Oldest first, so photos from several photographers interleave in concert
+// order. Photos with no date keep their gallery order, after the dated ones.
+function sortByDateTaken(photos) {
+  return photos
+    .map((p, i) => ({ p, i }))
+    .sort((a, b) => {
+      if (a.p.date && b.p.date) return a.p.date < b.p.date ? -1 : a.p.date > b.p.date ? 1 : a.i - b.i;
+      if (a.p.date) return -1;
+      if (b.p.date) return 1;
+      return a.i - b.i;
+    })
+    .map(x => x.p);
+}
+
+// "Allan Harris", "Allan Harris and Lesley Peatfield", "A, B and C" —
+// photographers with the most photos in the gallery first.
+function combinedCredit(photos) {
+  const counts = new Map();
+  for (const p of photos) if (p.credit) counts.set(p.credit, (counts.get(p.credit) || 0) + 1);
+  const names = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  if (names.length <= 1) return names[0] || null;
+  return names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -181,13 +267,15 @@ async function run() {
       if (entry.photoUrls?.length) {
         const r = await resolveGalleryPhotos(entry.photoUrls, photoCache);
         photos = r.photos;
-        console.log(`      ${photos.length} photos (${r.cached} cached, ${r.fetched} fetched${r.failed ? `, ${r.failed} failed` : ''})`);
+        const withDate = photos.filter(p => p.date).length;
+        console.log(`      ${photos.length} photos (${r.cached} cached, ${r.fetched} fetched${r.failed ? `, ${r.failed} failed` : ''}; ` +
+                    `${withDate} dated${r.dated || r.undated ? `, ${r.dated} dates found and ${r.undated} not found this run` : ''})`);
       }
 
       flickrByYear[year].push({
         type:         'flickr',
         name:         entry.title,
-        photographer: photographer || photos[0]?.credit || 'Allan Harris',
+        photographer: combinedCredit(photos) || photographer || 'Allan Harris',
         coverUrl:     coverUrl || photos[0]?.thumbUrl || null,
         flickrUrl:    entry.flickrUrl,
         photos,
