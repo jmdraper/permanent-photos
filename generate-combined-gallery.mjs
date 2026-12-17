@@ -62,7 +62,7 @@ const CLIENT = {
 
 // Flickr account name (oEmbed author_name) → credit shown on the site. Names not
 // listed are shown as Flickr gives them. Applied to cached photos too.
-const AUTHOR_NAMES = { 'alh1': 'Allan Harris' };
+const AUTHOR_NAMES = { 'alh1': 'Allan Harris', 'peatfield': 'Lesley Peatfield' };
 function displayName(n) { return AUTHOR_NAMES[n] || n; }
 
 // ── Permanent photographer config ─────────────────────────────────────────────
