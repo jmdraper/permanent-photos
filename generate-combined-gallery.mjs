@@ -12,24 +12,49 @@
  * first), each photo keeps its own credit, and the tile credits everyone.
  *
  * USAGE:
+ *   PERMANENT_EMAIL="..." PERMANENT_PASSWORD="..." PERMANENT_FOLDER_ID=232580 node generate-combined-gallery.mjs
+ *   (signs in afresh on every run — the normal way)
+ * or, without the email and password:
  *   PERMANENT_TOKEN="eyJ..." PERMANENT_FOLDER_ID=232580 node generate-combined-gallery.mjs
+ *   (uses a token copied by hand from the web app; it expires after about a month)
  */
 
 import { getFolder } from '@permanentorg/sdk';
 import { readFileSync, writeFileSync, existsSync } from 'fs';
+import { logIn } from './permanent-login.mjs';
 
-const TOKEN     = process.env.PERMANENT_TOKEN;
+const EMAIL     = process.env.PERMANENT_EMAIL;
+const PASSWORD  = process.env.PERMANENT_PASSWORD;
 const FOLDER_ID = parseInt(process.env.PERMANENT_FOLDER_ID || '', 10);
 const FLICKR_CONFIG = './flickr-galleries-config.json';
 const OUTPUT    = './combined-gallery.json';
 const IMAGE_TYPE = 'type.record.image';
 
-// Exit codes: 0 = success, 2 = token expired/rejected, 1 = any other failure.
-// The workflow maps 2 → Homey tag=token_expired, anything else → tag=script_error.
+// Exit codes: 0 = success, 2 = token expired/rejected, 3 = sign-in failed, 1 = any other failure.
+// The workflow maps 2 → Homey tag=token_expired, 3 → tag=login_failed, anything else → tag=script_error.
 const EXIT_TOKEN = 2;
+const EXIT_LOGIN = 3;
 
-if (!TOKEN)     { console.error('Error: PERMANENT_TOKEN not set'); process.exit(EXIT_TOKEN); }
 if (!FOLDER_ID) { console.error('Error: PERMANENT_FOLDER_ID not set'); process.exit(1); }
+
+// ── Get a token ───────────────────────────────────────────────────────────────
+// With PERMANENT_EMAIL and PERMANENT_PASSWORD set, sign in for a fresh token on
+// every run; PERMANENT_TOKEN is then ignored. Without them, fall back to the
+// hand-copied PERMANENT_TOKEN.
+let TOKEN;
+if (EMAIL && PASSWORD) {
+  try {
+    TOKEN = await logIn(EMAIL, PASSWORD);
+    console.log('Signed in to Permanent.org with PERMANENT_EMAIL — using a fresh token');
+  } catch (err) {
+    console.error(`Error: Permanent.org sign-in failed [${err.reason ?? 'unknown'}]: ${err.message}`);
+    process.exit(EXIT_LOGIN);
+  }
+} else {
+  TOKEN = process.env.PERMANENT_TOKEN;
+  if (!TOKEN) { console.error('Error: set PERMANENT_EMAIL and PERMANENT_PASSWORD (or PERMANENT_TOKEN)'); process.exit(EXIT_TOKEN); }
+  console.log('PERMANENT_EMAIL/PERMANENT_PASSWORD not set — using the hand-copied PERMANENT_TOKEN');
+}
 
 // ── Token expiry pre-check ────────────────────────────────────────────────────
 // The token is a JWT; read its `exp` claim so an expired token is reported as

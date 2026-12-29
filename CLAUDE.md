@@ -75,7 +75,9 @@ These were used during setup and migration and are kept for reference:
 
 | Secret | Value |
 |---|---|
-| `PERMANENT_TOKEN` | Bearer JWT from Permanent.org. Get from Safari → app.permanent.org → DevTools → Storage → Local Storage → `AUTH_TOKEN`. Expires periodically — refresh as needed. |
+| `PERMANENT_EMAIL` | YMS Permanent.org account email. With `PERMANENT_PASSWORD`, the script signs in (`permanent-login.mjs`) for a fresh token on every run |
+| `PERMANENT_PASSWORD` | YMS Permanent.org account password. The account must not use two-factor sign-in |
+| `PERMANENT_TOKEN` | Fallback only, used when the email/password aren't set. Bearer JWT from Safari → app.permanent.org → DevTools → Storage → Local Storage → `AUTH_TOKEN`; expires after about a month |
 | `PERMANENT_FOLDER_ID` | `232580` — the YMS Public folder ID in Permanent.org. Does not change. |
 
 ---
@@ -146,7 +148,7 @@ When the Permanent.org token expires or the script fails, the workflow calls:
 GET https://webhook.homey.app/677c09939dac128f0fab76ae/photos_widget_token?tag=TOKEN
 ```
 
-Tags: `token_expired` (exit code 2 from script) or `script_error` (any other failure).
+Tags: `token_expired` (exit code 2 from script), `login_failed` (exit code 3: Permanent.org sign-in failed — wrong password, two-factor turned on, or the login API changed) or `script_error` (any other failure).
 
 ---
 
@@ -169,7 +171,7 @@ Tags: `token_expired` (exit code 2 from script) or `script_error` (any other fai
 ```bash
 cd ~/permanent-gallery
 npm install  # first time only
-PERMANENT_TOKEN="eyJ..." PERMANENT_FOLDER_ID=232580 node generate-combined-gallery.mjs
+PERMANENT_EMAIL="..." PERMANENT_PASSWORD="..." PERMANENT_FOLDER_ID=232580 node generate-combined-gallery.mjs
 ```
 
 Output: `combined-gallery.json` in the current directory. Upload to GitHub to update the live site, or wait for the nightly run.

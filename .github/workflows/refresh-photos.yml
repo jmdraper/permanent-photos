@@ -26,7 +26,9 @@ jobs:
       - name: Run combined gallery script
         id: manifest
         env:
-          PERMANENT_TOKEN:     ${{ secrets.PERMANENT_TOKEN }}
+          PERMANENT_EMAIL:     ${{ secrets.PERMANENT_EMAIL }}
+          PERMANENT_PASSWORD:  ${{ secrets.PERMANENT_PASSWORD }}
+          PERMANENT_TOKEN:     ${{ secrets.PERMANENT_TOKEN }}   # only used if the email/password aren't set
           PERMANENT_FOLDER_ID: ${{ secrets.PERMANENT_FOLDER_ID }}
         run: |
           # Actions runs this with `bash -e`, which would abort on node's non-zero
@@ -46,16 +48,24 @@ jobs:
           curl -fsS --max-time 10 "https://webhook.homey.app/677c09939dac128f0fab76ae/photos_widget_token?tag=token_expired" \
             || echo "Webhook call failed (continuing)"
 
+      # ── Sign-in failed (exit code 3) ──────────────────────────────────
+      - name: Notify home automation — sign-in failed
+        if: steps.manifest.outcome == 'failure' && steps.manifest.outputs.exit_code == '3'
+        run: |
+          echo "Permanent.org sign-in failed — calling webhook..."
+          curl -fsS --max-time 10 "https://webhook.homey.app/677c09939dac128f0fab76ae/photos_widget_token?tag=login_failed" \
+            || echo "Webhook call failed (continuing)"
+
       # ── Other failure ─────────────────────────────────────────────────
       - name: Notify home automation — script error
-        if: steps.manifest.outcome == 'failure' && steps.manifest.outputs.exit_code != '2'
+        if: steps.manifest.outcome == 'failure' && steps.manifest.outputs.exit_code != '2' && steps.manifest.outputs.exit_code != '3'
         run: |
           echo "Script error — calling webhook..."
           curl -fsS --max-time 10 "https://webhook.homey.app/677c09939dac128f0fab76ae/photos_widget_token?tag=script_error" \
             || echo "Webhook call failed (continuing)"
 
       - name: Fail job on non-auth error
-        if: steps.manifest.outcome == 'failure' && steps.manifest.outputs.exit_code != '2'
+        if: steps.manifest.outcome == 'failure' && steps.manifest.outputs.exit_code != '2' && steps.manifest.outputs.exit_code != '3'
         run: exit 1
 
       # ── Success: commit updated manifest ─────────────────────────────
